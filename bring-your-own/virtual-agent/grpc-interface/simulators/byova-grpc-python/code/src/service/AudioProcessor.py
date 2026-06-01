@@ -2,13 +2,16 @@ from voicevirtualagent_pb2 import VoiceVAResponse
 from byova_common_pb2 import OutputEvent
 from AudioUtils import AudioUtils
 from EventUtils import EventUtils
+from StructuredLogger import log_event
 
 class AudioProcessor:
 
-    def __init__(self):
+    def __init__(self, conversation_id=None, tracking_id=None):
         self.audio_buffer = bytearray()
         self.start_of_input_sent = False
         self.is_barge_in_enabled = False
+        self.conversation_id = conversation_id
+        self.tracking_id = tracking_id
 
     def process_audio_event(self, audio_byte):
         try:
@@ -16,17 +19,32 @@ class AudioProcessor:
                 # Check the received audio has any speech in it. If yes, proceed to the next steps. If not, you can ignore.
                 self.audio_buffer.extend(audio_byte)
                 if not self.start_of_input_sent:
-                    print("Sending start_of_input")
+                    log_event(
+                        "start_of_input_sent",
+                        conversation_id=self.conversation_id,
+                        tracking_id=self.tracking_id,
+                        buffered_audio_bytes=len(self.audio_buffer),
+                    )
                     yield EventUtils.get_va_response_for_output_event(EventUtils.get_output_event(OutputEvent.EventType.START_OF_INPUT))
                     self.start_of_input_sent = True
                 if self._is_end_of_speech():
                     # Sending End of Input as we detected the user has finished speaking.
-                    print("Sending end_of_input")
+                    log_event(
+                        "end_of_input_sent",
+                        conversation_id=self.conversation_id,
+                        tracking_id=self.tracking_id,
+                        buffered_audio_bytes=len(self.audio_buffer),
+                    )
                     yield EventUtils.get_va_response_for_output_event(EventUtils.get_output_event(OutputEvent.EventType.END_OF_INPUT))
                     # Send the audio to AI service for processing and get the response back
                     yield from self._response_to_user_as_chunk()
         except Exception as ex:
-            print(ex)
+            log_event(
+                "audio_processing_error",
+                conversation_id=self.conversation_id,
+                tracking_id=self.tracking_id,
+                error=str(ex),
+            )
 
 
     def _response_to_user_as_chunk(self):

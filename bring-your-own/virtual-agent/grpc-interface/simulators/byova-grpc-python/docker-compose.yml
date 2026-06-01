@@ -11,4 +11,8 @@ services:
       GRPC_SERVER_PORT: 8086
       # Number of worker threads for the gRPC ThreadPoolExecutor.
       worker_thread: 10
+      # Disable auth for lab codec verification unless you are testing with real JWS validation.
+      AUTH_ENABLED: "false"
+      # Structured stdout logs for docker compose logs -f
+      LOG_LEVEL: INFO
     restart: unless-stopped

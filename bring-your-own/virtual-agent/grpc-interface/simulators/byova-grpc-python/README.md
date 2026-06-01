@@ -42,6 +42,8 @@ chmod +x run.sh
 
 The gRPC server starts on port **8086** (override via the `GRPC_SERVER_PORT` env var).
 
+For codec verification in a lab, the default Docker Compose file disables auth and emits structured JSON logs to stdout so you can inspect them with `docker compose logs -f`.
+
 ## Manual Setup
 
 If you'd rather control each step yourself (for debugging, IDE integration, or CI):
@@ -132,6 +134,8 @@ Runtime configuration is exposed through environment variables.
 |--------------------|---------|--------------------------------------------------------|
 | `GRPC_SERVER_PORT` | `8086`  | gRPC listening port                                    |
 | `worker_thread`    | `10`    | Size of the `ThreadPoolExecutor` that handles RPCs     |
+| `AUTH_ENABLED`     | `true`  | Set to `false` to bypass JWT auth for lab testing      |
+| `LOG_LEVEL`        | `INFO`  | Stdout log level for structured JSON event logs        |
 
 Override at runtime, e.g.:
 
@@ -161,6 +165,32 @@ docker compose up
 ```
 
 The image runs as a non-root user (`app`) for least-privilege execution and exposes port `8086`.
+
+For live codec verification with WxCC, tail the logs while placing a call:
+
+```bash
+docker compose logs -f
+```
+
+Look for `audio_input_received` log lines. They include:
+
+- `conversation_id`
+- `tracking_id`
+- `audio_request_index`
+- `utterance_index`
+- `frame_role`
+- `audio_bytes`
+- `encoding`
+- `sample_rate_hertz`
+- `language_code`
+
+To publish an arm64 image to GHCR, use:
+
+```bash
+GHCR_OWNER=qudy2001 IMAGE_NAME=byova-grpc-python IMAGE_TAG=latest ./publish-arm64-ghcr.sh
+```
+
+If your GitHub CLI token does not include `write:packages`, export `GHCR_TOKEN` with a PAT that does before running the script.
 
 ## Extending the Sample
 

@@ -1,8 +1,10 @@
 import grpc
 import requests
 import threading
+import os
 from jose import jwt
 from collections import defaultdict
+from StructuredLogger import log_event
 
 class AuthInterceptor(grpc.ServerInterceptor):
 
@@ -11,9 +13,14 @@ class AuthInterceptor(grpc.ServerInterceptor):
     def __init__(self):
         self.public_key_cache = defaultdict(list)
         self.cache_lock = threading.Lock()
+        self.auth_enabled = os.environ.get('AUTH_ENABLED', 'true').lower() == 'true'
 
     def intercept_service(self, continuation, handler_call_details):
         try:
+            if not self.auth_enabled:
+                log_event("auth_bypass_enabled")
+                return continuation(handler_call_details)
+
             # Extract the metadata from the handler_call_details
             metadata = dict(handler_call_details.invocation_metadata)
 
@@ -21,11 +28,11 @@ class AuthInterceptor(grpc.ServerInterceptor):
             token = metadata.get('authorization')
 
             if not token or not self.validate_token(token):
-                print("Authentication failed: Invalid or missing token")
+                log_event("auth_failed", reason="invalid_or_missing_token")
                 return self._unauthenticated_handler()
             return continuation(handler_call_details)
         except Exception as ex:
-            print(f"Error in AuthInterceptor: {ex}")
+            log_event("auth_interceptor_error", error=str(ex))
             return continuation(handler_call_details)
 
     @staticmethod
@@ -59,5 +66,5 @@ class AuthInterceptor(grpc.ServerInterceptor):
                 response.raise_for_status()
             return public_keys
         except Exception as e:
-            print(e)
+            log_event("auth_public_key_fetch_error", error=str(e), url=url)
             return None

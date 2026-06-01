@@ -17,6 +17,7 @@ import voicevirtualagent_pb2_grpc
 from VirtualAgents import VirtualAgents
 from AuthInterceptor import AuthInterceptor
 from RequestProcessor import RequestProcessor
+from StructuredLogger import log_event
 
 PORT = int(os.environ.get('GRPC_SERVER_PORT', 8086))
 
@@ -43,10 +44,10 @@ class AIAgent(voicevirtualagent_pb2_grpc.VoiceVirtualAgentServicer):
                 virtual_agent_info.virtual_agent_id = str(agent.virtual_agent_id)
                 virtual_agent_info.virtual_agent_name = agent.virtual_agent_name
                 virtual_agent_info.is_default = agent.is_default
-            print("Returning List VA response")
+            log_event("list_virtual_agents_returned", count=len(response.virtual_agents))
             return response
         except Exception as ex:
-            print(f"Error in ListVirtualAgents: {ex}")
+            log_event("list_virtual_agents_error", error=str(ex))
             raise
 
     def ProcessCallerInput(self, request_iterator, context):
@@ -56,15 +57,36 @@ class AIAgent(voicevirtualagent_pb2_grpc.VoiceVirtualAgentServicer):
             for request in request_iterator:
                 conversation_id = request.conversation_id
                 if request.conversation_id not in self.state:
+                    log_event(
+                        "conversation_state_created",
+                        conversation_id=request.conversation_id,
+                        tracking_id=tracking_id,
+                        virtual_agent_id=request.virtual_agent_id,
+                    )
                     self.state[request.conversation_id] = RequestProcessor(request.conversation_id,
                                                                            request.virtual_agent_id, tracking_id)
                 yield from self.state[request.conversation_id].process_request(request)
         except grpc.RpcError as e:
-            print(e.details())
+            log_event(
+                "grpc_rpc_error",
+                conversation_id=conversation_id,
+                tracking_id=tracking_id,
+                error=e.details(),
+            )
         except Exception as ex:
-            print(ex)
+            log_event(
+                "grpc_unhandled_error",
+                conversation_id=conversation_id,
+                tracking_id=tracking_id,
+                error=str(ex),
+            )
         finally:
             if conversation_id and conversation_id in self.state:
+                log_event(
+                    "conversation_state_deleted",
+                    conversation_id=conversation_id,
+                    tracking_id=tracking_id,
+                )
                 self.state.pop(conversation_id, None)
 
 def serve():
@@ -72,7 +94,7 @@ def serve():
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=thread_count), interceptors=[AuthInterceptor()])
     voicevirtualagent_pb2_grpc.add_VoiceVirtualAgentServicer_to_server(AIAgent(), server)
     server.add_insecure_port(f'[::]:{PORT}')
-    print(f'Starting BYoVA gRPC Python server on port {PORT}')
+    log_event("grpc_server_starting", port=PORT, worker_thread=thread_count)
     server.start()
     server.wait_for_termination()
 
